@@ -13,6 +13,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import copy
 from typing import Union
 
 import torch
@@ -57,29 +58,34 @@ class DPTensorFastGradientClipping:
         elif self.loss_reduction == "sum":
             return torch.sum(self.loss_per_sample).detach()
 
+    def _with_loss_per_sample(
+        self, loss_per_sample: torch.Tensor
+    ) -> "DPTensorFastGradientClipping":
+        """
+        Returns a copy of this object that holds ``loss_per_sample``.
+
+        The arithmetic operators go through this method, so the result keeps the
+        class and the settings of the object it was computed from. A subclass
+        such as DPTensorFastGradientAdaptiveClipping would otherwise turn into a
+        plain DPTensorFastGradientClipping as soon as the loss is scaled.
+        """
+        result = copy.copy(self)
+        result.loss_per_sample = loss_per_sample
+        return result
+
     def __truediv__(self, other):
         """
         Division operation for DPTensorFastGradientClipping.
         Enables: loss / scalar
         """
-        return DPTensorFastGradientClipping(
-            self.module,
-            self.optimizer,
-            self.loss_per_sample / other,
-            self.loss_reduction,
-        )
+        return self._with_loss_per_sample(self.loss_per_sample / other)
 
     def __mul__(self, other):
         """
         Multiplication operation for DPTensorFastGradientClipping.
         Enables: loss * scalar or scalar * loss
         """
-        return DPTensorFastGradientClipping(
-            self.module,
-            self.optimizer,
-            self.loss_per_sample * other,
-            self.loss_reduction,
-        )
+        return self._with_loss_per_sample(self.loss_per_sample * other)
 
     def __rmul__(self, other):
         """
@@ -99,19 +105,11 @@ class DPTensorFastGradientClipping:
                 raise ValueError(
                     f"Cannot add losses with different reductions: {self.loss_reduction} vs {other.loss_reduction}"
                 )
-            return DPTensorFastGradientClipping(
-                self.module,
-                self.optimizer,
-                self.loss_per_sample + other.loss_per_sample,
-                self.loss_reduction,
+            return self._with_loss_per_sample(
+                self.loss_per_sample + other.loss_per_sample
             )
         else:
-            return DPTensorFastGradientClipping(
-                self.module,
-                self.optimizer,
-                self.loss_per_sample + other,
-                self.loss_reduction,
-            )
+            return self._with_loss_per_sample(self.loss_per_sample + other)
 
     def __radd__(self, other):
         """
@@ -130,43 +128,25 @@ class DPTensorFastGradientClipping:
                 raise ValueError(
                     f"Cannot subtract losses with different reductions: {self.loss_reduction} vs {other.loss_reduction}"
                 )
-            return DPTensorFastGradientClipping(
-                self.module,
-                self.optimizer,
-                self.loss_per_sample - other.loss_per_sample,
-                self.loss_reduction,
+            return self._with_loss_per_sample(
+                self.loss_per_sample - other.loss_per_sample
             )
         else:
-            return DPTensorFastGradientClipping(
-                self.module,
-                self.optimizer,
-                self.loss_per_sample - other,
-                self.loss_reduction,
-            )
+            return self._with_loss_per_sample(self.loss_per_sample - other)
 
     def __rsub__(self, other):
         """
         Right subtraction operation for DPTensorFastGradientClipping.
         Enables: scalar - loss
         """
-        return DPTensorFastGradientClipping(
-            self.module,
-            self.optimizer,
-            other - self.loss_per_sample,
-            self.loss_reduction,
-        )
+        return self._with_loss_per_sample(other - self.loss_per_sample)
 
     def __neg__(self):
         """
         Negation operation for DPTensorFastGradientClipping.
         Enables: -loss
         """
-        return DPTensorFastGradientClipping(
-            self.module,
-            self.optimizer,
-            -self.loss_per_sample,
-            self.loss_reduction,
-        )
+        return self._with_loss_per_sample(-self.loss_per_sample)
 
     def __repr__(self):
         """String representation"""
